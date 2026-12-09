@@ -45,7 +45,7 @@ import {
 import { Header } from './components/Header';
 import { BottomNav } from './components/BottomNav';
 import { BriefingView } from './components/BriefingView';
-import { IdeasView } from './components/IdeasView';
+import { IdeasView, IdeaUpdateInput } from './components/IdeasView';
 import { WatchlistView } from './components/WatchlistView';
 import { AlertsView } from './components/AlertsView';
 import { SettingsModal } from './components/SettingsModal';
@@ -319,6 +319,18 @@ export function App() {
     showToast(`Nouvelle piste ajoutée sur ${targetAsset.symbol}`);
   };
 
+  const handleUpdateIdea = (id: string, updates: IdeaUpdateInput) => {
+    setIdeas((prev) =>
+      prev.map((idea) => (idea.id === id ? { ...idea, ...updates } : idea))
+    );
+    showToast('Scénario mis à jour');
+  };
+
+  const handleDeleteIdea = (id: string) => {
+    setIdeas((prev) => prev.filter((idea) => idea.id !== id));
+    showToast('Scénario supprimé');
+  };
+
   const handleAddAsset = (
     symbol: string,
     name: string,
@@ -504,7 +516,13 @@ export function App() {
           />
         )}
 
-        {activeTab === 'pistes' && <IdeasView ideas={ideas} />}
+        {activeTab === 'pistes' && (
+          <IdeasView
+            ideas={ideas}
+            onUpdateIdea={handleUpdateIdea}
+            onDeleteIdea={handleDeleteIdea}
+          />
+        )}
 
         {activeTab === 'watchlist' && (
           <WatchlistView
