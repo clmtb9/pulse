@@ -1,6 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { UserPreferences, HorizonProfile, RiskTolerance } from '../types/trading';
+import { BrowserNotificationState } from '../services/alertService';
 
 interface SettingsModalProps {
   open: boolean;
@@ -8,6 +9,8 @@ interface SettingsModalProps {
   prefs: UserPreferences;
   onUpdatePrefs: (next: UserPreferences) => void;
   onResetDemoData: () => void;
+  notificationPermission: BrowserNotificationState;
+  onRequestNotificationPermission: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -15,9 +18,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   prefs,
   onUpdatePrefs,
-  onResetDemoData
+  onResetDemoData,
+  notificationPermission,
+  onRequestNotificationPermission
 }) => {
   if (!open) return null;
+
+  const permLabel =
+    notificationPermission === 'granted'
+      ? { text: 'Navigateur : autorisées', color: 'var(--ok)' }
+      : notificationPermission === 'denied'
+      ? { text: 'Navigateur : bloquées', color: 'var(--bad)' }
+      : notificationPermission === 'default'
+      ? { text: 'Navigateur : en attente', color: 'var(--muted)' }
+      : { text: 'Navigateur : non supporté', color: 'var(--muted)' };
 
   return (
     <div className="pulse-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Réglages">
@@ -108,11 +122,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="pulse-opt">
-            <span>Notifications d&apos;alertes</span>
+            <div>
+              <div>Notifications d&apos;alertes</div>
+              <div style={{ fontSize: '0.76rem', color: permLabel.color, marginTop: 2 }}>
+                {permLabel.text}
+              </div>
+            </div>
             <button
               type="button"
               className={`pulse-btn pulse-btn--sm ${prefs.alertsEnabled ? 'pulse-btn--primary' : 'pulse-btn--alt'}`}
-              onClick={() => onUpdatePrefs({ ...prefs, alertsEnabled: !prefs.alertsEnabled })}
+              onClick={() => {
+                const nextEnabled = !prefs.alertsEnabled;
+                onUpdatePrefs({ ...prefs, alertsEnabled: nextEnabled });
+                if (nextEnabled && notificationPermission === 'default') {
+                  onRequestNotificationPermission();
+                }
+              }}
             >
               {prefs.alertsEnabled ? 'Activées' : 'Désactivées'}
             </button>

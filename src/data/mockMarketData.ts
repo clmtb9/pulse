@@ -161,6 +161,7 @@ export const INITIAL_ALERTS: SmartAlertRule[] = [
     symbol: 'BTC/USDT',
     conditionLabel: 'RSI (14) > 70 (surachat court terme)',
     rsiThreshold: 70,
+    rsiOperator: 'gt',
     sentimentFilter: 'haussier',
     active: true,
     triggeredCount: 1,
@@ -171,6 +172,7 @@ export const INITIAL_ALERTS: SmartAlertRule[] = [
     symbol: 'NVDA',
     conditionLabel: 'RSI (14) < 55 (retour zone neutre)',
     rsiThreshold: 55,
+    rsiOperator: 'lt',
     sentimentFilter: 'neutre',
     active: true,
     triggeredCount: 0
@@ -178,8 +180,9 @@ export const INITIAL_ALERTS: SmartAlertRule[] = [
   {
     id: 'al-3',
     symbol: 'ETH/USDT',
-    conditionLabel: 'Variation 24h > +4,0 % avec news haussière',
+    conditionLabel: 'Prix >= 3 780 avec dynamique haussière',
     targetPrice: 3780,
+    targetPriceOperator: 'gte',
     sentimentFilter: 'haussier',
     active: false,
     triggeredCount: 2,

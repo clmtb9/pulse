@@ -46,12 +46,16 @@ export interface InvestmentIdea {
   createdAt: string;
 }
 
+export type AlertConditionKind = 'rsi_gt' | 'rsi_lt' | 'price_gte' | 'price_lte';
+
 export interface SmartAlertRule {
   id: string;
   symbol: string;
   conditionLabel: string;
   targetPrice?: number;
+  targetPriceOperator?: 'gte' | 'lte';
   rsiThreshold?: number;
+  rsiOperator?: 'gt' | 'lt';
   sentimentFilter?: SentimentLabel;
   active: boolean;
   triggeredCount: number;
