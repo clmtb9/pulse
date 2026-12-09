@@ -20,6 +20,7 @@ import {
   refreshWatchlistPrices,
   analyzeNewsWithOptionalGemini
 } from './services/marketService';
+import { fetchBackendNews, mergeBackendQuotes } from './services/backendService';
 import {
   AlertRuleInput,
   BrowserNotificationState,
@@ -49,7 +50,7 @@ export function App() {
     'pulse_watchlist_v1',
     INITIAL_WATCHLIST
   );
-  const [news] = useLocalStorage<MarketNewsItem[]>('pulse_news_v1', INITIAL_NEWS);
+  const [news, setNews] = useLocalStorage<MarketNewsItem[]>('pulse_news_v1', INITIAL_NEWS);
   const [ideas, setIdeas] = useLocalStorage<InvestmentIdea[]>('pulse_ideas_v1', INITIAL_IDEAS);
   const [alerts, setAlerts] = useLocalStorage<SmartAlertRule[]>(
     'pulse_alerts_v1',
@@ -150,9 +151,21 @@ export function App() {
     }
   }, [showToast]);
 
+  const loadMarket = useCallback(async () => {
+    const binance = await refreshWatchlistPrices(watchlistRef.current);
+    const merged = await mergeBackendQuotes(binance.assets);
+    const backendLive = merged.some((a, i) => a !== binance.assets[i]);
+    return { assets: merged, liveConnected: binance.liveConnected || backendLive };
+  }, []);
+
+  const loadNews = useCallback(async () => {
+    const fresh = await fetchBackendNews(watchlistRef.current.map((a) => a.symbol));
+    if (fresh) setNews(fresh);
+  }, [setNews]);
+
   const handleRefreshMarket = useCallback(async () => {
     setIsRefreshing(true);
-    const res = await refreshWatchlistPrices(watchlistRef.current);
+    const [res] = await Promise.all([loadMarket(), loadNews()]);
     watchlistRef.current = res.assets;
     setWatchlist(res.assets);
     setLiveConnected(res.liveConnected);
@@ -160,15 +173,15 @@ export function App() {
 
     const triggeredCount = runAlertEvaluation(res.assets, { quietIfNone: true });
     if (triggeredCount === 0 || !prefsRef.current.alertsEnabled) {
-      showToast(res.liveConnected ? 'Cotations crypto mises à jour' : 'Données de veille actualisées');
+      showToast(res.liveConnected ? 'Cotations mises à jour' : 'Données de veille actualisées');
     }
-  }, [setWatchlist, runAlertEvaluation, showToast]);
+  }, [loadMarket, loadNews, setWatchlist, runAlertEvaluation, showToast]);
 
   useEffect(() => {
     let active = true;
 
     const syncMarket = async () => {
-      const res = await refreshWatchlistPrices(watchlistRef.current);
+      const res = await loadMarket();
       if (!active) return;
       watchlistRef.current = res.assets;
       setWatchlist(res.assets);
@@ -177,13 +190,14 @@ export function App() {
     };
 
     syncMarket();
+    loadNews();
     const intervalId = window.setInterval(syncMarket, 60_000);
 
     return () => {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, [setWatchlist, runAlertEvaluation]);
+  }, [loadMarket, loadNews, setWatchlist, runAlertEvaluation]);
 
   const handleGenerateIdeaFromNews = async (newsItem: MarketNewsItem) => {
     const targetAsset =
