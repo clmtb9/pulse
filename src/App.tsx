@@ -18,7 +18,7 @@ import { useLocalStorage } from './hooks/useLocalStorage';
 import {
   computeRsi14,
   refreshWatchlistPrices,
-  analyzeNewsWithOptionalGemini
+  generateIdeaFromNews
 } from './services/marketService';
 import {
   backendEnabled,
@@ -147,6 +147,20 @@ export function App() {
     const t = window.setTimeout(() => setToastMessage(null), 3200);
     return () => window.clearTimeout(t);
   }, [toastMessage]);
+
+  useEffect(() => {
+    const raw = prefs as unknown as Record<string, unknown>;
+    if ('geminiApiKey' in raw) {
+      const cleaned: UserPreferences = {
+        horizon: prefs.horizon,
+        riskTolerance: prefs.riskTolerance,
+        themeMode: prefs.themeMode,
+        alertsEnabled: prefs.alertsEnabled,
+        ...(prefs.apiSecretKey ? { apiSecretKey: prefs.apiSecretKey } : {})
+      };
+      setPrefs(cleaned);
+    }
+  }, [prefs, setPrefs]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -294,12 +308,11 @@ export function App() {
     if (!targetAsset) return;
 
     showToast('Analyse du scénario en cours…');
-    const created = await analyzeNewsWithOptionalGemini(
+    const created = await generateIdeaFromNews(
       newsItem,
       targetAsset,
       prefs.horizon,
-      prefs.riskTolerance,
-      prefs.geminiApiKey
+      prefs.riskTolerance
     );
     setIdeas((prev) => [created, ...prev]);
     setActiveTab('pistes');

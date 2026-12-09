@@ -1,4 +1,11 @@
-import { WatchAsset, MarketNewsItem, InvestmentIdea, HorizonProfile, RiskTolerance } from '../types/trading';
+import {
+  WatchAsset,
+  MarketNewsItem,
+  InvestmentIdea,
+  HorizonProfile,
+  RiskTolerance
+} from '../types/trading';
+import { backendEnabled, fetchBackendIdeas } from './backendService';
 
 export function computeRsi14(closes: number[], fallbackRsi: number): number {
   if (closes.length < 15) return fallbackRsi;
@@ -97,73 +104,22 @@ export function generateHeuristicIdeaFromNews(
   };
 }
 
-export async function analyzeNewsWithOptionalGemini(
+export async function generateIdeaFromNews(
   news: MarketNewsItem,
   asset: WatchAsset,
   horizon: HorizonProfile,
   riskTolerance: RiskTolerance,
-  apiKey?: string
+  ideaFetcher: typeof fetchBackendIdeas = fetchBackendIdeas,
+  useBackend: boolean = backendEnabled
 ): Promise<InvestmentIdea> {
-  if (!apiKey || !apiKey.trim()) {
-    return generateHeuristicIdeaFromNews(news, asset, horizon, riskTolerance);
-  }
-
-  try {
-    const prompt = [
-      "Tu es un assistant d'analyse de marché. Produis une piste d'exploration objective (pas un ordre financier personnalisé).",
-      `Actif: ${asset.symbol} (${asset.name}), prix: ${asset.basePrice}, var 24h: ${asset.change24hPct}%, RSI14: ${asset.rsi14}.`,
-      `Actualité (${news.source}): ${news.title} — ${news.summary}`,
-      `Profil: horizon=${horizon}, risque=${riskTolerance}.`,
-      'Réponds UNIQUEMENT en JSON valide avec les clés: title, thesis, triggerCondition, invalidation, confidencePct (entier 50-90).'
-    ].join('\n');
-
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(
-        apiKey.trim()
-      )}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        })
-      }
-    );
-
-    if (!response.ok) {
-      return generateHeuristicIdeaFromNews(news, asset, horizon, riskTolerance);
+  if (useBackend) {
+    const remote = await ideaFetcher([news], [asset], horizon, riskTolerance);
+    if (remote && remote.length > 0) {
+      return {
+        ...remote[0],
+        id: `${remote[0].id}-${Date.now()}`
+      };
     }
-
-    const json = await response.json();
-    const rawText: string | undefined =
-      json?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!rawText) {
-      return generateHeuristicIdeaFromNews(news, asset, horizon, riskTolerance);
-    }
-
-    const parsed = JSON.parse(rawText);
-    const nowLabel = new Date().toLocaleTimeString('fr-FR', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-
-    return {
-      id: `idea-ai-${Date.now()}`,
-      symbol: asset.symbol,
-      assetName: asset.name,
-      stance: news.sentiment,
-      horizon,
-      riskLevel: riskTolerance,
-      confidencePct: Number(parsed.confidencePct) || 72,
-      title: String(parsed.title || `Analyse IA — ${asset.symbol}`),
-      thesis: String(parsed.thesis || news.summary),
-      triggerCondition: String(parsed.triggerCondition || 'Validation technique à surveiller.'),
-      invalidation: String(parsed.invalidation || 'Invalidation sur cassure de structure.'),
-      linkedNewsId: news.id,
-      createdAt: `Aujourd'hui, ${nowLabel}`
-    };
-  } catch {
-    return generateHeuristicIdeaFromNews(news, asset, horizon, riskTolerance);
   }
+  return generateHeuristicIdeaFromNews(news, asset, horizon, riskTolerance);
 }

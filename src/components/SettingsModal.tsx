@@ -124,22 +124,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </select>
           </div>
 
-          <div>
-            <label className="pulse-h2" style={{ display: 'block', marginBottom: 6 }}>
-              Clé API Gemini (optionnelle, locale)
-            </label>
-            <input
-              type="password"
-              className="pulse-input"
-              placeholder="AIza..."
-              value={prefs.geminiApiKey || ''}
-              onChange={(e) => onUpdatePrefs({ ...prefs, geminiApiKey: e.target.value })}
-            />
-            <div className="pulse-muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
-              Stockée uniquement dans votre navigateur (localStorage). Sans clé, l&apos;app utilise le moteur analytique local.
-            </div>
-          </div>
-
           <div className="pulse-opt">
             <div>
               <div>Notifications d&apos;alertes</div>

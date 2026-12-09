@@ -67,6 +67,5 @@ export interface UserPreferences {
   riskTolerance: RiskTolerance;
   themeMode: 'system' | 'dark' | 'light';
   alertsEnabled: boolean;
-  geminiApiKey?: string;
   apiSecretKey?: string;
 }
