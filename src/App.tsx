@@ -71,7 +71,11 @@ export function App() {
   const alertsRef = useRef(alerts);
   const prefsRef = useRef(prefs);
   const watchlistRef = useRef(watchlist);
+  const newsRef = useRef(news);
 
+  useEffect(() => {
+    newsRef.current = news;
+  }, [news]);
   useEffect(() => {
     alertsRef.current = alerts;
   }, [alerts]);
@@ -109,7 +113,7 @@ export function App() {
         alertsRef.current,
         nextAssets,
         activeTriggeredIdsRef.current,
-        { force: options?.force }
+        { force: options?.force, news: newsRef.current }
       );
 
       if (triggered.length > 0) {

@@ -1,4 +1,9 @@
-import { AlertConditionKind, SmartAlertRule, WatchAsset } from '../types/trading';
+import {
+  AlertConditionKind,
+  MarketNewsItem,
+  SmartAlertRule,
+  WatchAsset
+} from '../types/trading';
 
 export interface AlertRuleInput {
   symbol: string;
@@ -87,9 +92,25 @@ export function resolvePriceOperator(rule: SmartAlertRule): 'gte' | 'lte' {
   return 'gte';
 }
 
+export function matchesSentimentFilter(
+  rule: SmartAlertRule,
+  asset: WatchAsset,
+  news?: MarketNewsItem[]
+): boolean {
+  // Backward compatible: no filter, or no news context provided -> filter ignored.
+  if (!rule.sentimentFilter || news === undefined) return true;
+  const symbol = asset.symbol.toUpperCase();
+  return news.some(
+    (n) =>
+      n.sentiment === rule.sentimentFilter &&
+      n.relatedSymbols.some((s) => s.toUpperCase() === symbol)
+  );
+}
+
 export function checkAlertCondition(
   rule: SmartAlertRule,
-  asset: WatchAsset
+  asset: WatchAsset,
+  news?: MarketNewsItem[]
 ): { matched: boolean; reason: string } {
   const hasRsi = typeof rule.rsiThreshold === 'number' && Number.isFinite(rule.rsiThreshold);
   const hasPrice = typeof rule.targetPrice === 'number' && Number.isFinite(rule.targetPrice);
@@ -118,6 +139,13 @@ export function checkAlertCondition(
     reasons.push(`Prix ${formattedPrice} ${op === 'gte' ? '≥' : '≤'} ${formattedTarget}`);
   }
 
+  if (!matchesSentimentFilter(rule, asset, news)) {
+    return { matched: false, reason: '' };
+  }
+  if (rule.sentimentFilter && news !== undefined) {
+    reasons.push(`actualité ${rule.sentimentFilter}`);
+  }
+
   return { matched: true, reason: reasons.join(' · ') };
 }
 
@@ -125,7 +153,7 @@ export function evaluateAlerts(
   alerts: SmartAlertRule[],
   assets: WatchAsset[],
   activeTriggeredIds: Set<string>,
-  options?: { force?: boolean }
+  options?: { force?: boolean; news?: MarketNewsItem[] }
 ): { updatedAlerts: SmartAlertRule[]; triggered: AlertTriggerEvent[] } {
   const nowLabel = new Date().toLocaleTimeString('fr-FR', {
     hour: '2-digit',
@@ -148,7 +176,7 @@ export function evaluateAlerts(
     const asset = assetMap.get(rule.symbol.toUpperCase());
     if (!asset) return rule;
 
-    const { matched, reason } = checkAlertCondition(rule, asset);
+    const { matched, reason } = checkAlertCondition(rule, asset, options?.news);
     if (!matched) {
       activeTriggeredIds.delete(rule.id);
       return rule;
