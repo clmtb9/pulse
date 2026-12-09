@@ -167,10 +167,18 @@ def get_triggered_ids() -> Set[str]:
 
 
 def update_alerts_after_eval(
-    alerts: List[Dict[str, Any]], triggered_ids: Set[str]
+    alerts: List[Dict[str, Any]],
+    triggered_ids: Set[str],
+    watchlist: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     now = time.time()
     with connect() as c:
+        if watchlist is not None:
+            for asset in watchlist:
+                c.execute(
+                    "UPDATE synced_watchlist SET payload = ?, updated_at = ? WHERE id = ?",
+                    (json.dumps(asset), now, asset["id"]),
+                )
         for rule in alerts:
             is_trig = 1 if rule["id"] in triggered_ids and rule.get("active", True) else 0
             c.execute(

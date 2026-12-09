@@ -193,3 +193,10 @@ export async function syncStateToBackend(
     return false;
   }
 }
+
+export async function fetchSyncedAlertsFromBackend(
+  apiKey?: string
+): Promise<SmartAlertRule[] | null> {
+  const res = await apiGet<{ alerts?: SmartAlertRule[] }>('/api/sync', apiKey);
+  return res?.alerts ?? null;
+}

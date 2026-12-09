@@ -119,3 +119,17 @@ class SyncStateResponse(BaseModel):
     watchlist: List[SyncedAsset]
     alerts: List[SyncedAlertRule]
     updatedAt: Optional[float] = None
+
+
+class CronTriggerDetail(BaseModel):
+    ruleId: str
+    symbol: str
+    reason: str
+    triggeredAt: str
+
+
+class CronEvaluateResponse(BaseModel):
+    evaluated: int
+    triggered: int
+    delivered: int
+    details: List[CronTriggerDetail] = Field(default_factory=list)

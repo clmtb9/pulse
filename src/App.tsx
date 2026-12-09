@@ -23,6 +23,7 @@ import {
 import {
   backendEnabled,
   fetchBackendNews,
+  fetchSyncedAlertsFromBackend,
   mergeBackendQuotes,
   syncStateToBackend
 } from './services/backendService';
@@ -98,6 +99,25 @@ export function App() {
       setWebPushEndpoint(res.endpoint);
     });
   }, []);
+
+  useEffect(() => {
+    if (!backendEnabled) return;
+    fetchSyncedAlertsFromBackend(prefsRef.current.apiSecretKey).then((remoteAlerts) => {
+      if (!remoteAlerts || remoteAlerts.length === 0) return;
+      const remoteById = new Map(remoteAlerts.map((r) => [r.id, r]));
+      setAlerts((prev) =>
+        prev.map((local) => {
+          const remote = remoteById.get(local.id);
+          if (!remote || remote.triggeredCount <= local.triggeredCount) return local;
+          return {
+            ...local,
+            triggeredCount: remote.triggeredCount,
+            lastTriggeredAt: remote.lastTriggeredAt ?? local.lastTriggeredAt
+          };
+        })
+      );
+    });
+  }, [setAlerts]);
 
   useEffect(() => {
     if (!backendEnabled) return;

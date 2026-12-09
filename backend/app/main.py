@@ -1,15 +1,19 @@
-from typing import Any, Dict, List, Optional
+import asyncio
+from contextlib import asynccontextmanager
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import alerts as alerts_svc
 from . import config, db, security
 from . import ideas as ideas_svc
 from . import news as news_svc
 from . import push as push_svc
 from . import quotes as quotes_svc
 from .models import (
+    CronEvaluateResponse,
     Idea,
     IdeaBatchRequest,
     NewsItem,
@@ -23,7 +27,29 @@ from .models import (
     SyncStateResponse,
 )
 
-app = FastAPI(title="Pulse API", version="0.2.0")
+
+async def _scheduler_loop(interval: int) -> None:
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            await run_in_threadpool(alerts_svc.evaluate_synced_alerts, True, False)
+        except Exception:
+            pass
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    task: Optional[asyncio.Task[None]] = None
+    if config.ALERT_EVAL_INTERVAL_SECONDS > 0:
+        task = asyncio.create_task(_scheduler_loop(config.ALERT_EVAL_INTERVAL_SECONDS))
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+
+
+app = FastAPI(title="Pulse API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -47,6 +73,7 @@ def health() -> Dict[str, Any]:
         "push": push_svc.enabled(),
         "authRequired": bool(config.API_SECRET_KEY),
         "subscriptions": db.count_subscriptions(),
+        "schedulerSeconds": config.ALERT_EVAL_INTERVAL_SECONDS,
     }
 
 
@@ -124,3 +151,14 @@ def put_sync(payload: SyncPayload) -> SyncStateResponse:
         alerts=payload.alerts,
         updatedAt=updated_at,
     )
+
+
+@app.post(
+    "/api/cron/evaluate",
+    response_model=CronEvaluateResponse,
+    dependencies=ProtectedDeps,
+)
+async def cron_evaluate(
+    refresh: bool = Query(True), force: bool = Query(False)
+) -> CronEvaluateResponse:
+    return await run_in_threadpool(alerts_svc.evaluate_synced_alerts, refresh, force)

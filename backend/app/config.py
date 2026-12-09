@@ -15,6 +15,9 @@ API_SECRET_KEY = os.getenv("API_SECRET_KEY", "").strip()
 # Light in-memory rate limit on protected routes (per client IP).
 RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
 
+# Optional background alert evaluation interval in seconds (0 = disabled, use /api/cron/evaluate).
+ALERT_EVAL_INTERVAL_SECONDS = int(os.getenv("ALERT_EVAL_INTERVAL_SECONDS", "0"))
+
 CORS_ORIGINS = [
     o.strip()
     for o in os.getenv(
