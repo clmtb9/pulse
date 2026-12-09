@@ -2,12 +2,12 @@ import hashlib
 import re
 import time
 from datetime import datetime, timezone
-from typing import List
+from typing import List, Set
 
 import feedparser
 
+from . import config
 from .cache import cached
-from .config import NEWS_TTL_SECONDS, RSS_FEEDS
 from .models import NewsItem, Sentiment
 
 BULL = re.compile(
@@ -57,20 +57,21 @@ def _impact(text: str, ts: float, symbols: List[str]) -> int:
 
 def _fetch() -> List[NewsItem]:
     items: List[NewsItem] = []
-    seen = set()
-    for url in RSS_FEEDS:
+    seen: Set[str] = set()
+    for url in config.RSS_FEEDS:
         try:
             feed = feedparser.parse(url)
         except Exception:
             continue
-        source = (feed.feed.get("title") or url.split("/")[2])[:40]
+        source = str(feed.feed.get("title") or url.split("/")[2])[:40]
         for entry in feed.entries[:15]:
-            title = (entry.get("title") or "").strip()
-            link = entry.get("link") or ""
+            title = str(entry.get("title") or "").strip()
+            link = str(entry.get("link") or "")
             if not title or not link or link in seen:
                 continue
             seen.add(link)
-            summary = STRIP_TAGS.sub("", entry.get("summary", "") or "").strip()[:280] or title
+            raw_summary = str(entry.get("summary", "") or "")
+            summary = STRIP_TAGS.sub("", raw_summary).strip()[:280] or title
             parsed = entry.get("published_parsed") or entry.get("updated_parsed")
             ts = time.mktime(parsed) if parsed else time.time()
             text = f"{title} {summary}"
@@ -86,18 +87,21 @@ def _fetch() -> List[NewsItem]:
                     impactScore=_impact(text, ts, symbols),
                     summary=summary,
                     url=link,
+                    publishedTs=ts,
                 )
             )
-            items[-1].__dict__["_ts"] = ts
-    items.sort(key=lambda i: i.__dict__.get("_ts", 0), reverse=True)
+    items.sort(key=lambda i: i.publishedTs, reverse=True)
     return items
 
 
 def get_news(symbols: List[str], limit: int = 20) -> List[NewsItem]:
-    items = cached("news", NEWS_TTL_SECONDS, _fetch)
+    items: List[NewsItem] = cached("news", config.NEWS_TTL_SECONDS, _fetch)
     if symbols:
         wanted = {s.upper() for s in symbols}
-        items = [i for i in items if wanted & {s.upper() for s in i.relatedSymbols}] or items
+        filtered = [
+            i for i in items if wanted & {s.upper() for s in i.relatedSymbols}
+        ]
+        items = filtered or items
     return items[:limit]
 
 

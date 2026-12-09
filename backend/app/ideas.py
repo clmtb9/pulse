@@ -1,10 +1,10 @@
 import json
 import time
-from typing import List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
-from .config import GEMINI_API_KEY, GEMINI_MODEL
+from . import config
 from .models import AssetIn, Idea, IdeaBatchRequest, NewsItem
 
 
@@ -31,8 +31,14 @@ def _heuristic(news: NewsItem, asset: AssetIn, req: IdeaBatchRequest) -> Idea:
         riskLevel=req.riskTolerance,
         confidencePct=conf,
         title=f"Piste issue de l'actualité ({news.source}) sur {asset.symbol}",
-        thesis=f"{news.summary} RSI (14) à {asset.rsi14:.1f}, variation {sign}{asset.change24hPct:.2f} %.",
-        invalidation="Invalider si le prix franchit un seuil clé à contre-sens ou si la nouvelle est contredite par le marché.",
+        thesis=(
+            f"{news.summary} RSI (14) à {asset.rsi14:.1f}, "
+            f"variation {sign}{asset.change24hPct:.2f} %."
+        ),
+        invalidation=(
+            "Invalider si le prix franchit un seuil clé à contre-sens "
+            "ou si la nouvelle est contredite par le marché."
+        ),
         triggerCondition=(
             "Confirmation par maintien au-dessus du support immédiat."
             if news.sentiment == "haussier"
@@ -43,7 +49,7 @@ def _heuristic(news: NewsItem, asset: AssetIn, req: IdeaBatchRequest) -> Idea:
     )
 
 
-def _prompt(req: IdeaBatchRequest, pairs) -> str:
+def _prompt(req: IdeaBatchRequest, pairs: List[Tuple[NewsItem, AssetIn]]) -> str:
     lines = [
         "Tu es un assistant d'analyse de marché. Produis des pistes d'exploration objectives "
         "(jamais un ordre d'achat/vente personnalisé).",
@@ -54,19 +60,20 @@ def _prompt(req: IdeaBatchRequest, pairs) -> str:
     ]
     for i, (n, a) in enumerate(pairs):
         lines.append(
-            f"[{i}] Actif {a.symbol} ({a.name}) prix={a.basePrice} var24h={a.change24hPct}% RSI14={a.rsi14}. "
+            f"[{i}] Actif {a.symbol} ({a.name}) prix={a.basePrice} "
+            f"var24h={a.change24hPct}% RSI14={a.rsi14}. "
             f"News ({n.source}): {n.title} — {n.summary}"
         )
     return "\n".join(lines)
 
 
-def _gemini(prompt: str) -> Optional[list]:
-    if not GEMINI_API_KEY:
+def _gemini(prompt: str) -> Optional[List[Any]]:
+    if not config.GEMINI_API_KEY:
         return None
     try:
         r = httpx.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
-            headers={"x-goog-api-key": GEMINI_API_KEY},
+            f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent",
+            headers={"x-goog-api-key": config.GEMINI_API_KEY},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"responseMimeType": "application/json"},
@@ -82,7 +89,7 @@ def _gemini(prompt: str) -> Optional[list]:
 
 
 def generate_ideas(req: IdeaBatchRequest) -> List[Idea]:
-    pairs = []
+    pairs: List[Tuple[NewsItem, AssetIn]] = []
     for n in req.news:
         a = _pick_asset(n, req.assets)
         if a:
@@ -91,7 +98,9 @@ def generate_ideas(req: IdeaBatchRequest) -> List[Idea]:
         return []
 
     ai = _gemini(_prompt(req, pairs)) or []
-    by_index = {int(x.get("i", -1)): x for x in ai if isinstance(x, dict)}
+    by_index: Dict[int, Dict[str, Any]] = {
+        int(x.get("i", -1)): x for x in ai if isinstance(x, dict)
+    }
 
     ideas: List[Idea] = []
     for i, (n, a) in enumerate(pairs):
@@ -104,9 +113,13 @@ def generate_ideas(req: IdeaBatchRequest) -> List[Idea]:
                         "id": f"idea-ai-{n.id}-{a.symbol}",
                         "title": str(g.get("title") or base.title),
                         "thesis": str(g.get("thesis") or base.thesis),
-                        "triggerCondition": str(g.get("triggerCondition") or base.triggerCondition),
+                        "triggerCondition": str(
+                            g.get("triggerCondition") or base.triggerCondition
+                        ),
                         "invalidation": str(g.get("invalidation") or base.invalidation),
-                        "confidencePct": max(50, min(90, int(g.get("confidencePct") or base.confidencePct))),
+                        "confidencePct": max(
+                            50, min(90, int(g.get("confidencePct") or base.confidencePct))
+                        ),
                     }
                 )
             except (TypeError, ValueError):

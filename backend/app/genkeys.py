@@ -1,4 +1,5 @@
 """Generate a VAPID key pair: python -m app.genkeys"""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization
@@ -9,10 +10,15 @@ def b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 
-key = ec.generate_private_key(ec.SECP256R1())
-private = key.private_numbers().private_value.to_bytes(32, "big")
-public = key.public_key().public_bytes(
-    serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
-)
-print(f"VAPID_PUBLIC_KEY={b64(public)}")
-print(f"VAPID_PRIVATE_KEY={b64(private)}")
+def main() -> None:
+    key = ec.generate_private_key(ec.SECP256R1())
+    private = key.private_numbers().private_value.to_bytes(32, "big")
+    public = key.public_key().public_bytes(
+        serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
+    )
+    print(f"VAPID_PUBLIC_KEY={b64(public)}")
+    print(f"VAPID_PRIVATE_KEY={b64(private)}")
+
+
+if __name__ == "__main__":
+    main()

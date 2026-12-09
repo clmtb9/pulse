@@ -1,31 +1,38 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import config, db, security
 from . import ideas as ideas_svc
 from . import news as news_svc
 from . import push as push_svc
 from . import quotes as quotes_svc
-from .config import CORS_ORIGINS, GEMINI_API_KEY, VAPID_PUBLIC_KEY
 from .models import (
     Idea,
     IdeaBatchRequest,
     NewsItem,
     PushSubscription,
     PushTestRequest,
+    PushUnsubscribeRequest,
     Quote,
+    SyncedAlertRule,
+    SyncedAsset,
+    SyncPayload,
+    SyncStateResponse,
 )
 
-app = FastAPI(title="Pulse API", version="0.1.0")
+app = FastAPI(title="Pulse API", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_origins=config.CORS_ORIGINS,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "X-API-Key"],
 )
+
+ProtectedDeps = [Depends(security.rate_limit), Depends(security.require_api_key)]
 
 
 def _split(raw: Optional[str]) -> List[str]:
@@ -33,54 +40,87 @@ def _split(raw: Optional[str]) -> List[str]:
 
 
 @app.get("/api/health")
-def health():
+def health() -> Dict[str, Any]:
     return {
         "ok": True,
-        "gemini": bool(GEMINI_API_KEY),
+        "gemini": bool(config.GEMINI_API_KEY),
         "push": push_svc.enabled(),
+        "authRequired": bool(config.API_SECRET_KEY),
+        "subscriptions": db.count_subscriptions(),
     }
 
 
 @app.get("/api/news", response_model=List[NewsItem])
-async def news(symbols: Optional[str] = Query(None), limit: int = Query(20, ge=1, le=50)):
+async def news(
+    symbols: Optional[str] = Query(None), limit: int = Query(20, ge=1, le=50)
+) -> List[NewsItem]:
     return await run_in_threadpool(news_svc.get_news, _split(symbols), limit)
 
 
 @app.get("/api/quotes", response_model=List[Quote])
-async def quotes(symbols: str = Query(..., min_length=1)):
+async def quotes(symbols: str = Query(..., min_length=1)) -> List[Quote]:
     syms = _split(symbols)
     if not syms:
         raise HTTPException(400, "symbols required")
     return await run_in_threadpool(quotes_svc.get_quotes, syms)
 
 
-@app.post("/api/ideas/batch", response_model=List[Idea])
-async def ideas_batch(req: IdeaBatchRequest):
+@app.post(
+    "/api/ideas/batch",
+    response_model=List[Idea],
+    dependencies=[Depends(security.rate_limit)],
+)
+async def ideas_batch(req: IdeaBatchRequest) -> List[Idea]:
     return await run_in_threadpool(ideas_svc.generate_ideas, req)
 
 
 @app.get("/api/push/vapid-public-key")
-def vapid_public_key():
+def vapid_public_key() -> Dict[str, str]:
     if not push_svc.enabled():
         raise HTTPException(503, "Web Push not configured")
-    return {"publicKey": VAPID_PUBLIC_KEY}
+    return {"publicKey": config.VAPID_PUBLIC_KEY}
 
 
-@app.post("/api/push/subscribe", status_code=204)
-def push_subscribe(sub: PushSubscription):
+@app.post("/api/push/subscribe", status_code=204, dependencies=ProtectedDeps)
+def push_subscribe(sub: PushSubscription) -> None:
     if not push_svc.enabled():
         raise HTTPException(503, "Web Push not configured")
     push_svc.subscribe(sub)
 
 
-@app.post("/api/push/unsubscribe", status_code=204)
-def push_unsubscribe(sub: PushSubscription):
+@app.post("/api/push/unsubscribe", status_code=204, dependencies=ProtectedDeps)
+def push_unsubscribe(sub: PushUnsubscribeRequest) -> None:
     push_svc.unsubscribe(sub.endpoint)
 
 
-@app.post("/api/push/test")
-async def push_test(req: PushTestRequest):
+@app.post("/api/push/test", dependencies=ProtectedDeps)
+async def push_test(req: PushTestRequest) -> Dict[str, int]:
     if not push_svc.enabled():
         raise HTTPException(503, "Web Push not configured")
-    delivered = await run_in_threadpool(push_svc.send, req.title, req.body, req.endpoint)
+    delivered = await run_in_threadpool(
+        push_svc.send, req.title, req.body, req.endpoint
+    )
     return {"delivered": delivered}
+
+
+@app.get("/api/sync", response_model=SyncStateResponse, dependencies=ProtectedDeps)
+def get_sync() -> SyncStateResponse:
+    watchlist_raw, alerts_raw, updated_at = db.load_sync()
+    return SyncStateResponse(
+        watchlist=[SyncedAsset.model_validate(a) for a in watchlist_raw],
+        alerts=[SyncedAlertRule.model_validate(r) for r in alerts_raw],
+        updatedAt=updated_at,
+    )
+
+
+@app.put("/api/sync", response_model=SyncStateResponse, dependencies=ProtectedDeps)
+def put_sync(payload: SyncPayload) -> SyncStateResponse:
+    updated_at = db.save_sync(
+        [a.model_dump() for a in payload.watchlist],
+        [r.model_dump() for r in payload.alerts],
+    )
+    return SyncStateResponse(
+        watchlist=payload.watchlist,
+        alerts=payload.alerts,
+        updatedAt=updated_at,
+    )

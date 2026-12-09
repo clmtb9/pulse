@@ -13,3 +13,7 @@ def cached(key: str, ttl: float, producer: Callable[[], Any]) -> Any:
     value = producer()
     _store[key] = (now, value)
     return value
+
+
+def clear() -> None:
+    _store.clear()

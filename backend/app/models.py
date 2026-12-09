@@ -5,6 +5,9 @@ from pydantic import BaseModel, Field
 Sentiment = Literal["haussier", "baissier", "neutre"]
 Horizon = Literal["day", "swing", "long"]
 Risk = Literal["prudent", "equilibre", "dynamique"]
+AssetCategory = Literal["crypto", "actions", "indices"]
+RsiOp = Literal["gt", "lt"]
+PriceOp = Literal["gte", "lte"]
 
 
 class NewsItem(BaseModel):
@@ -17,6 +20,7 @@ class NewsItem(BaseModel):
     impactScore: int
     summary: str
     url: str
+    publishedTs: float = Field(default=0.0, exclude=True)
 
 
 class Quote(BaseModel):
@@ -68,7 +72,50 @@ class PushSubscription(BaseModel):
     keys: PushKeys
 
 
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str
+
+
 class PushTestRequest(BaseModel):
     title: str = "Pulse"
     body: str = "Notification de test"
     endpoint: Optional[str] = None
+
+
+class SyncedAsset(BaseModel):
+    id: str
+    symbol: str
+    name: str
+    category: AssetCategory = "actions"
+    binanceSymbol: Optional[str] = None
+    basePrice: float
+    change24hPct: float = 0.0
+    rsi14: float = 50.0
+    sma20DistPct: float = 0.0
+    sparkline: List[float] = Field(default_factory=list)
+    lastUpdated: str = ""
+
+
+class SyncedAlertRule(BaseModel):
+    id: str
+    symbol: str
+    conditionLabel: str
+    targetPrice: Optional[float] = None
+    targetPriceOperator: Optional[PriceOp] = None
+    rsiThreshold: Optional[float] = None
+    rsiOperator: Optional[RsiOp] = None
+    sentimentFilter: Optional[Sentiment] = None
+    active: bool = True
+    triggeredCount: int = 0
+    lastTriggeredAt: Optional[str] = None
+
+
+class SyncPayload(BaseModel):
+    watchlist: List[SyncedAsset] = Field(default_factory=list, max_length=100)
+    alerts: List[SyncedAlertRule] = Field(default_factory=list, max_length=100)
+
+
+class SyncStateResponse(BaseModel):
+    watchlist: List[SyncedAsset]
+    alerts: List[SyncedAlertRule]
+    updatedAt: Optional[float] = None

@@ -9,9 +9,17 @@ VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:admin@example.com").strip()
 
+# Shared secret required (header X-API-Key) on write routes. Empty = open (local dev only).
+API_SECRET_KEY = os.getenv("API_SECRET_KEY", "").strip()
+
+# Light in-memory rate limit on protected routes (per client IP).
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "60"))
+
 CORS_ORIGINS = [
     o.strip()
-    for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
+    for o in os.getenv(
+        "CORS_ORIGINS", "http://localhost:5173,https://clmtb9.github.io"
+    ).split(",")
     if o.strip()
 ]
 

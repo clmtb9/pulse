@@ -1,9 +1,10 @@
+from functools import partial
 from typing import List, Optional
 
 import yfinance as yf
 
+from . import config
 from .cache import cached
-from .config import QUOTES_TTL_SECONDS
 from .models import Quote
 
 # Pulse symbol -> Yahoo ticker
@@ -61,7 +62,9 @@ def _quote(symbol: str) -> Optional[Quote]:
 def get_quotes(symbols: List[str]) -> List[Quote]:
     out: List[Quote] = []
     for sym in symbols[:30]:
-        q = cached(f"quote:{sym.upper()}", QUOTES_TTL_SECONDS, lambda s=sym: _quote(s))
-        if q:
+        q: Optional[Quote] = cached(
+            f"quote:{sym.upper()}", config.QUOTES_TTL_SECONDS, partial(_quote, sym)
+        )
+        if q is not None:
             out.append(q)
     return out
