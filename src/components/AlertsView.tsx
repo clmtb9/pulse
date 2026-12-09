@@ -7,6 +7,7 @@ import {
   buildAlertRuleInput,
   inferConditionKind
 } from '../services/alertService';
+import { WebPushState } from '../services/pushService';
 
 interface AlertsViewProps {
   alerts: SmartAlertRule[];
@@ -16,6 +17,9 @@ interface AlertsViewProps {
   onClearPreselectedSymbol?: () => void;
   notificationPermission: BrowserNotificationState;
   onRequestNotificationPermission: () => void;
+  webPushState: WebPushState;
+  webPushBusy: boolean;
+  onToggleWebPush: () => void;
   onToggleAlert: (id: string) => void;
   onCreateAlert: (rule: AlertRuleInput) => void;
   onUpdateAlert: (id: string, updates: AlertRuleInput) => void;
@@ -38,6 +42,9 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
   onClearPreselectedSymbol,
   notificationPermission,
   onRequestNotificationPermission,
+  webPushState,
+  webPushBusy,
+  onToggleWebPush,
   onToggleAlert,
   onCreateAlert,
   onUpdateAlert,
@@ -212,9 +219,35 @@ export const AlertsView: React.FC<AlertsViewProps> = ({
           </div>
         )}
 
+      {alertsEnabled && webPushState === 'unsubscribed' && (
+        <div className="pulse-banner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <BellRing size={17} strokeWidth={2} style={{ color: 'var(--muted)', flexShrink: 0 }} />
+            <span className="pulse-muted">
+              Abonnez cet appareil au Web Push pour recevoir les alertes serveur même application fermée.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="pulse-btn pulse-btn--alt pulse-btn--sm"
+            disabled={webPushBusy}
+            onClick={onToggleWebPush}
+          >
+            {webPushBusy ? 'Patientez…' : 'Activer Push'}
+          </button>
+        </div>
+      )}
+
       <section className="pulse-section">
         <div className="pulse-section-header">
-          <h2 className="pulse-h2">Règles configurées</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h2 className="pulse-h2">Règles configurées</h2>
+            {webPushState === 'subscribed' && (
+              <span className="pulse-badge" style={{ color: 'var(--ok)' }}>
+                Push actif
+              </span>
+            )}
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span className="pulse-muted tabular">{alerts.length} règles</span>
             <button

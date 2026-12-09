@@ -2,6 +2,8 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { UserPreferences, HorizonProfile, RiskTolerance } from '../types/trading';
 import { BrowserNotificationState } from '../services/alertService';
+import { backendEnabled } from '../services/backendService';
+import { WebPushState } from '../services/pushService';
 
 interface SettingsModalProps {
   open: boolean;
@@ -11,6 +13,10 @@ interface SettingsModalProps {
   onResetDemoData: () => void;
   notificationPermission: BrowserNotificationState;
   onRequestNotificationPermission: () => void;
+  webPushState: WebPushState;
+  webPushBusy: boolean;
+  onToggleWebPush: () => void;
+  onTestWebPush: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -20,7 +26,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdatePrefs,
   onResetDemoData,
   notificationPermission,
-  onRequestNotificationPermission
+  onRequestNotificationPermission,
+  webPushState,
+  webPushBusy,
+  onToggleWebPush,
+  onTestWebPush
 }) => {
   if (!open) return null;
 
@@ -32,6 +42,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       : notificationPermission === 'default'
       ? { text: 'Navigateur : en attente', color: 'var(--muted)' }
       : { text: 'Navigateur : non supporté', color: 'var(--muted)' };
+
+  const pushLabel =
+    webPushState === 'subscribed'
+      ? { text: 'Abonné sur cet appareil', color: 'var(--ok)' }
+      : webPushState === 'unsubscribed'
+      ? { text: 'Non abonné', color: 'var(--muted)' }
+      : webPushState === 'no-backend'
+      ? { text: 'Backend non configuré (VITE_API_URL)', color: 'var(--muted)' }
+      : { text: 'Non supporté sur ce navigateur', color: 'var(--muted)' };
 
   return (
     <div className="pulse-modal-backdrop" onClick={onClose} role="dialog" aria-modal="true" aria-label="Réglages">
@@ -142,6 +161,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               {prefs.alertsEnabled ? 'Activées' : 'Désactivées'}
             </button>
           </div>
+
+          <div className="pulse-opt">
+            <div>
+              <div>Web Push (arrière-plan)</div>
+              <div style={{ fontSize: '0.76rem', color: pushLabel.color, marginTop: 2 }}>
+                {pushLabel.text}
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {webPushState === 'subscribed' && (
+                <button
+                  type="button"
+                  className="pulse-btn pulse-btn--alt pulse-btn--sm"
+                  disabled={webPushBusy}
+                  onClick={onTestWebPush}
+                >
+                  Tester
+                </button>
+              )}
+              {(webPushState === 'subscribed' || webPushState === 'unsubscribed') && (
+                <button
+                  type="button"
+                  className={`pulse-btn pulse-btn--sm ${
+                    webPushState === 'subscribed' ? 'pulse-btn--primary' : 'pulse-btn--alt'
+                  }`}
+                  disabled={webPushBusy}
+                  onClick={onToggleWebPush}
+                >
+                  {webPushBusy
+                    ? 'Patientez…'
+                    : webPushState === 'subscribed'
+                    ? 'Désabonner'
+                    : 'Abonner'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {backendEnabled && (
+            <div>
+              <label className="pulse-h2" style={{ display: 'block', marginBottom: 6 }}>
+                Clé d&apos;accès backend (X-API-Key, optionnelle)
+              </label>
+              <input
+                type="password"
+                className="pulse-input"
+                placeholder="Secret partagé API_SECRET_KEY"
+                value={prefs.apiSecretKey || ''}
+                onChange={(e) => onUpdatePrefs({ ...prefs, apiSecretKey: e.target.value })}
+              />
+              <div className="pulse-muted" style={{ fontSize: '0.78rem', marginTop: 4 }}>
+                Requise uniquement si API_SECRET_KEY est défini sur le serveur.
+              </div>
+            </div>
+          )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 6 }}>
             <button

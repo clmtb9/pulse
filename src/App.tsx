@@ -20,7 +20,19 @@ import {
   refreshWatchlistPrices,
   analyzeNewsWithOptionalGemini
 } from './services/marketService';
-import { fetchBackendNews, mergeBackendQuotes } from './services/backendService';
+import {
+  backendEnabled,
+  fetchBackendNews,
+  mergeBackendQuotes,
+  syncStateToBackend
+} from './services/backendService';
+import {
+  detectWebPushState,
+  subscribeDeviceToWebPush,
+  triggerDeviceTestPush,
+  unsubscribeDeviceFromWebPush,
+  WebPushState
+} from './services/pushService';
 import {
   AlertRuleInput,
   BrowserNotificationState,
@@ -66,6 +78,9 @@ export function App() {
   const [notificationPermission, setNotificationPermission] = useState<BrowserNotificationState>(
     () => getNotificationPermission()
   );
+  const [webPushState, setWebPushState] = useState<WebPushState>('unsubscribed');
+  const [webPushEndpoint, setWebPushEndpoint] = useState<string | undefined>(undefined);
+  const [webPushBusy, setWebPushBusy] = useState(false);
 
   const activeTriggeredIdsRef = useRef<Set<string>>(new Set());
   const alertsRef = useRef(alerts);
@@ -76,6 +91,21 @@ export function App() {
   useEffect(() => {
     newsRef.current = news;
   }, [news]);
+
+  useEffect(() => {
+    detectWebPushState().then((res) => {
+      setWebPushState(res.state);
+      setWebPushEndpoint(res.endpoint);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!backendEnabled) return;
+    const t = window.setTimeout(() => {
+      syncStateToBackend(watchlist, alerts, prefs.apiSecretKey);
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, [watchlist, alerts, prefs.apiSecretKey]);
   useEffect(() => {
     alertsRef.current = alerts;
   }, [alerts]);
@@ -154,6 +184,41 @@ export function App() {
       showToast('Notifications système refusées par le navigateur');
     }
   }, [showToast]);
+
+  const handleToggleWebPush = useCallback(async () => {
+    setWebPushBusy(true);
+    if (webPushState === 'subscribed') {
+      const res = await unsubscribeDeviceFromWebPush(prefsRef.current.apiSecretKey);
+      if (res.ok) {
+        setWebPushState('unsubscribed');
+        setWebPushEndpoint(undefined);
+      }
+      showToast(res.message);
+      setWebPushBusy(false);
+      return;
+    }
+
+    const res = await subscribeDeviceToWebPush(prefsRef.current.apiSecretKey);
+    setNotificationPermission(getNotificationPermission());
+    if (res.ok) {
+      setWebPushState('subscribed');
+      setWebPushEndpoint(res.endpoint);
+      await syncStateToBackend(
+        watchlistRef.current,
+        alertsRef.current,
+        prefsRef.current.apiSecretKey
+      );
+    }
+    showToast(res.message);
+    setWebPushBusy(false);
+  }, [webPushState, showToast]);
+
+  const handleTestWebPush = useCallback(async () => {
+    setWebPushBusy(true);
+    const ok = await triggerDeviceTestPush(webPushEndpoint, prefsRef.current.apiSecretKey);
+    showToast(ok ? 'Notification Push de test envoyée' : "Échec de l'envoi du Push de test");
+    setWebPushBusy(false);
+  }, [webPushEndpoint, showToast]);
 
   const loadMarket = useCallback(async () => {
     const binance = await refreshWatchlistPrices(watchlistRef.current);
@@ -429,6 +494,9 @@ export function App() {
             onClearPreselectedSymbol={() => setAlertPreselectedSymbol(null)}
             notificationPermission={notificationPermission}
             onRequestNotificationPermission={handleRequestNotificationPermission}
+            webPushState={webPushState}
+            webPushBusy={webPushBusy}
+            onToggleWebPush={handleToggleWebPush}
             onToggleAlert={handleToggleAlert}
             onCreateAlert={handleCreateAlert}
             onUpdateAlert={handleUpdateAlert}
@@ -452,6 +520,10 @@ export function App() {
         onResetDemoData={handleResetDemoData}
         notificationPermission={notificationPermission}
         onRequestNotificationPermission={handleRequestNotificationPermission}
+        webPushState={webPushState}
+        webPushBusy={webPushBusy}
+        onToggleWebPush={handleToggleWebPush}
+        onTestWebPush={handleTestWebPush}
       />
 
       {toastMessage && (

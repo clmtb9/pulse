@@ -1,14 +1,31 @@
-import { WatchAsset, MarketNewsItem, InvestmentIdea, HorizonProfile, RiskTolerance } from '../types/trading';
+import {
+  WatchAsset,
+  MarketNewsItem,
+  InvestmentIdea,
+  HorizonProfile,
+  RiskTolerance,
+  SmartAlertRule
+} from '../types/trading';
 
 const RAW_API_URL = (import.meta as unknown as { env?: Record<string, string | undefined> }).env
   ?.VITE_API_URL;
 export const API_URL = RAW_API_URL ? RAW_API_URL.replace(/\/+$/, '') : '';
 export const backendEnabled = API_URL.length > 0;
 
-async function apiGet<T>(path: string): Promise<T | null> {
+function buildHeaders(apiKey?: string, withJson = false): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (withJson) headers['Content-Type'] = 'application/json';
+  if (apiKey && apiKey.trim()) headers['X-API-Key'] = apiKey.trim();
+  return headers;
+}
+
+async function apiGet<T>(path: string, apiKey?: string): Promise<T | null> {
   if (!backendEnabled) return null;
   try {
-    const res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(8000) });
+    const res = await fetch(`${API_URL}${path}`, {
+      headers: buildHeaders(apiKey),
+      signal: AbortSignal.timeout(8000)
+    });
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -66,7 +83,7 @@ export async function fetchBackendIdeas(
   try {
     const res = await fetch(`${API_URL}/api/ideas/batch`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: buildHeaders(undefined, true),
       body: JSON.stringify({
         news: news.slice(0, 10),
         assets: assets.map((a) => ({
@@ -85,5 +102,94 @@ export async function fetchBackendIdeas(
     return (await res.json()) as InvestmentIdea[];
   } catch {
     return null;
+  }
+}
+
+export async function fetchVapidPublicKey(): Promise<string | null> {
+  const res = await apiGet<{ publicKey?: string }>('/api/push/vapid-public-key');
+  return res?.publicKey || null;
+}
+
+export async function registerPushOnBackend(
+  sub: PushSubscriptionJSON,
+  apiKey?: string
+): Promise<{ ok: boolean; status?: number }> {
+  if (!backendEnabled || !sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) {
+    return { ok: false };
+  }
+  try {
+    const res = await fetch(`${API_URL}/api/push/subscribe`, {
+      method: 'POST',
+      headers: buildHeaders(apiKey, true),
+      body: JSON.stringify({
+        endpoint: sub.endpoint,
+        keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }
+      }),
+      signal: AbortSignal.timeout(8000)
+    });
+    return { ok: res.ok, status: res.status };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function unregisterPushOnBackend(
+  endpoint: string,
+  apiKey?: string
+): Promise<boolean> {
+  if (!backendEnabled || !endpoint) return false;
+  try {
+    const res = await fetch(`${API_URL}/api/push/unsubscribe`, {
+      method: 'POST',
+      headers: buildHeaders(apiKey, true),
+      body: JSON.stringify({ endpoint }),
+      signal: AbortSignal.timeout(8000)
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendTestPushOnBackend(
+  endpoint?: string,
+  apiKey?: string
+): Promise<boolean> {
+  if (!backendEnabled) return false;
+  try {
+    const res = await fetch(`${API_URL}/api/push/test`, {
+      method: 'POST',
+      headers: buildHeaders(apiKey, true),
+      body: JSON.stringify({
+        title: 'Pulse · Test Web Push',
+        body: 'Abonnement multi-appareils opérationnel.',
+        endpoint
+      }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { delivered?: number };
+    return (data.delivered ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncStateToBackend(
+  watchlist: WatchAsset[],
+  alerts: SmartAlertRule[],
+  apiKey?: string
+): Promise<boolean> {
+  if (!backendEnabled) return false;
+  try {
+    const res = await fetch(`${API_URL}/api/sync`, {
+      method: 'PUT',
+      headers: buildHeaders(apiKey, true),
+      body: JSON.stringify({ watchlist, alerts }),
+      signal: AbortSignal.timeout(8000)
+    });
+    return res.ok;
+  } catch {
+    return false;
   }
 }

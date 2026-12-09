@@ -10,12 +10,16 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       registerType: 'autoUpdate',
       includeAssets: ['icons/*.svg'],
       manifest: {
         name: 'Pulse — Veille & Pistes de Marché',
         short_name: 'Pulse',
-        description: 'Application PWA d\'aide au trading, suivi d\'actualités et pistes d\'analyse de marché.',
+        description:
+          "Application PWA d'aide au trading, suivi d'actualités et pistes d'analyse de marché.",
         theme_color: '#0E0E10',
         background_color: '#0E0E10',
         display: 'standalone',
@@ -38,21 +42,8 @@ export default defineConfig({
           }
         ]
       },
-      workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/api\.binance\.com\/api\/v3\//i,
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'pulse-market-cache',
-              expiration: {
-                maxEntries: 30,
-                maxAgeSeconds: 120
-              }
-            }
-          }
-        ]
+      injectManifest: {
+        globPatterns: ['**/*.{js,css,html,ico,png,svg}']
       }
     })
   ]

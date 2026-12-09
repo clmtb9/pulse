@@ -68,4 +68,5 @@ export interface UserPreferences {
   themeMode: 'system' | 'dark' | 'light';
   alertsEnabled: boolean;
   geminiApiKey?: string;
+  apiSecretKey?: string;
 }
